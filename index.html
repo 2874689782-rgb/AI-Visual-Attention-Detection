@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 视觉注意力检测系统 - 动线增强版</title>
+    <style>
+        :root {
+            --primary-color: #0071e3;
+            --bg-color: #f5f5f7;
+            --card-bg: #ffffff;
+            --text-main: #1d1d1f;
+            --text-sub: #86868b;
+            --success-color: #34c759;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .header-section {
+            text-align: center;
+            margin-bottom: 24px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .header-section h1 {
+            font-size: 28px;
+            color: var(--text-main);
+            margin: 0 0 8px 0;
+            font-weight: 600;
+        }
+
+        .header-section p {
+            font-size: 14px;
+            color: var(--text-sub);
+            margin: 0;
+        }
+
+        /* 🔑 API Key 配置面板 */
+        .api-config-stage {
+            width: 100%;
+            max-width: 1200px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 16px 24px;
+            box-sizing: border-box;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.02);
+            border: 1px solid rgba(0,0,0,0.03);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .api-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .api-input-wrapper {
+            position: relative;
+            flex-grow: 1;
+            max-width: 600px;
+            display: flex;
+            align-items: center;
+        }
+
+        .api-input {
+            width: 100%;
+            padding: 10px 40px 10px 14px;
+            border: 1px solid #d2d2d7;
+            border-radius: 8px;
+            font-size: 13px;
+            background: #fafafa;
+            transition: all 0.2s ease;
+            box-sizing: border-box;
+        }
+
+        .api-input:focus {
+            border-color: var(--primary-color);
+            background: #ffffff;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(0,113,227,0.15);
+        }
+
+        .toggle-visibility {
+            position: absolute;
+            right: 12px;
+            cursor: pointer;
+            font-size: 16px;
+            user-select: none;
+            opacity: 0.6;
+        }
+        .toggle-visibility:hover { opacity: 1; }
+
+        /* 📥 阶段二：首屏大拖拽区 */
+        .upload-stage {
+            width: 100%;
+            max-width: 1200px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 24px;
+            box-sizing: border-box;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.02);
+            border: 1px solid rgba(0,0,0,0.03);
+            margin-bottom: 24px;
+        }
+
+        .upload-container {
+            width: 100%;
+            height: 140px;
+            border: 2px dashed #d2d2d7;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            background: #fafafa;
+            transition: all 0.25s ease;
+        }
+
+        .upload-container:hover {
+            border-color: var(--primary-color);
+            background: #e8f2ff;
+        }
+
+        /* 🎛️ 工作台双栏布局 */
+        .workspace {
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            width: 100%;
+            max-width: 1200px;
+            align-items: start;
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .panel-left {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.04);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+            border: 1px solid rgba(0,0,0,0.02);
+        }
+
+        #stageContainer {
+            position: relative;
+            max-width: 100%;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+
+        #originalImage {
+            max-width: 100%;
+            max-height: calc(100vh - 340px);
+            display: block;
+            object-fit: contain;
+        }
+
+        /* 🖤 黑色半透明蒙版 */
+        .image-dimmask {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            z-index: 1;
+            transition: background-color 0.3s ease;
+        }
+
+        /* 🎨 热力图 Canvas 叠层 */
+        #heatmapCanvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            mix-blend-mode: screen; 
+            pointer-events: none;
+            z-index: 2;
+            transition: opacity 0.3s ease;
+        }
+
+        /* ⛓️ 动线与数字徽章 Canvas */
+        #scanpathCanvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* 🔦 新增：前端聚光灯高亮 Canvas（高阶交互） */
+        #spotlightCanvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 4;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        /* 📝 右侧面板堆叠结构 */
+        .panel-right {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-height: calc(100vh - 340px);
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+
+        .card-box {
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.04);
+            padding: 24px;
+            border: 1px solid rgba(0,0,0,0.02);
+        }
+
+        .panel-title {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #f2f2f7;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .gaze-item {
+            background: #f5f5f7;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 12px;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .gaze-tag {
+            font-weight: 700;
+            color: var(--primary-color);
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+
+        .gaze-text {
+            color: #424245;
+            font-size: 13.5px;
+            line-height: 1.5;
+        }
+
+        .summary-card {
+            background: #e8f2ff;
+            border-radius: 12px;
+            padding: 16px;
+            border: 1px solid #d0e7ff;
+        }
+
+        .summary-title {
+            font-weight: 600;
+            color: #0051a2;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+
+        /* ✨ 新增：智能创意改版启发建议箱控制台 */
+        .optimize-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #1d1d1f;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 14px;
+        }
+
+        .opt-select-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .opt-select {
+            flex: 1;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #d2d2d7;
+            font-size: 13px;
+            background: #fafafa;
+        }
+
+        .opt-btn {
+            background: var(--primary-color);
+            color: #ffffff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .opt-btn:hover { background: #0051a2; }
+
+        .ai-advise-box {
+            background: #f4fbf7;
+            border: 1px solid #c6f0d7;
+            border-radius: 12px;
+            padding: 16px;
+            margin-top: 14px;
+            display: none;
+            animation: fadeIn 0.4s ease forwards;
+        }
+
+        .ai-advise-title {
+            font-weight: 600;
+            color: #1e4620;
+            font-size: 14px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ai-advise-content {
+            font-size: 13.5px;
+            color: #2e4a31;
+            line-height: 1.6;
+            white-space: pre-line;
+        }
+
+        /* ⏳ 全局加载罩 */
+        .loading-mask {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(8px);
+            z-index: 999;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3.5px solid #f3f3f3;
+            border-top: 3.5px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header-section">
+    <h1>AI 视觉注意力检测系统</h1>
+    <p>🤖 多模态精准分析版：叠加上层高表现力彩色光谱层与全暗色遮罩层</p>
+</div>
+
+<div class="api-config-stage">
+    <div class="api-title">🔑 Gemini API Key 配置：</div>
+    <div class="api-input-wrapper">
+        <input type="password" id="apiKeyInput" class="api-input" placeholder="输入您的 AI Studio API Key (AI_KEY)...">
+        <span class="toggle-visibility" id="toggleApiVisible">👁️</span>
+    </div>
+    <div style="font-size: 12px; color: var(--text-sub);">* 密钥将安全地保存在本地浏览器的 LocalStorage 中</div>
+</div>
+
+<div class="upload-stage" id="uploadStage">
+    <div class="upload-container" id="uploadArea">
+        <div style="font-size: 36px; margin-bottom: 6px;">👁️‍🗨️</div>
+        <div style="color: var(--primary-color); font-weight: 500; font-size: 14px;">点击或拖拽上传设计稿</div>
+        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+    </div>
+</div>
+
+<div class="workspace" id="workspacePanel">
+    <div class="panel-left">
+        <div id="stageContainer">
+            <img id="originalImage" src="" alt="设计稿">
+            <div class="image-dimmask" id="dimMask"></div>
+            <canvas id="heatmapCanvas"></canvas>
+            <canvas id="scanpathCanvas"></canvas>
+            <canvas id="spotlightCanvas"></canvas>
+        </div>
+    </div>
+
+    <div class="panel-right">
+        <div class="card-box">
+            <div class="panel-title">📋 <span>Gemini 专家级视觉层级评审意见</span></div>
+            <div id="gazeList"></div>
+            <div class="summary-card">
+                <div class="summary-title">💡 视觉层级总体诊断：</div>
+                <div class="summary-text" id="summaryText"></div>
+            </div>
+        </div>
+
+        <div class="card-box">
+            <div class="optimize-title">🚀 视觉焦点智能强化改版</div>
+            <div style="font-size: 13px; color: var(--text-sub); margin-bottom: 12px;">
+                觉得某个落点不够突出？选择该元素，AI 将为您量身定制改版突显的执行方案。
+            </div>
+            <div class="opt-select-group">
+                <select id="targetElementSelect" class="opt-select">
+                    <option value="">-- 请选择您想要增强高亮的标码元素 --</option>
+                </select>
+                <button id="startOptimizeBtn" class="opt-btn">获取创意突显建议</button>
+            </div>
+
+            <div class="ai-advise-box" id="aiAdviseBox">
+                <div class="ai-advise-title">✨ AI 专属改版深度执行方案：</div>
+                <div class="ai-advise-content" id="aiAdviseContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="loading-mask" id="loadingMask">
+    <div class="spinner"></div>
+    <div style="color: var(--primary-color); font-size: 14px; font-weight: 500;" id="loadingText">云端正在进行像素级空间对齐...</div>
+</div>
+
+<script>
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const toggleApiVisible = document.getElementById('toggleApiVisible');
+    
+    const savedKey = localStorage.getItem('GEMINI_VISUAL_API_KEY');
+    if (savedKey) {
+        apiKeyInput.value = savedKey;
+    }
+
+    toggleApiVisible.addEventListener('click', () => {
+        if (apiKeyInput.type === 'password') {
+            apiKeyInput.type = 'text';
+            toggleApiVisible.innerText = '🙈';
+        } else {
+            apiKeyInput.type = 'password';
+            toggleApiVisible.innerText = '👁️';
+        }
+    });
+
+    apiKeyInput.addEventListener('input', () => {
+        localStorage.setItem('GEMINI_VISUAL_API_KEY', apiKeyInput.value.trim());
+    });
+
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const uploadStage = document.getElementById('uploadStage');
+    const workspacePanel = document.getElementById('workspacePanel');
+    const originalImage = document.getElementById('originalImage');
+    const heatmapCanvas = document.getElementById('heatmapCanvas');
+    const scanpathCanvas = document.getElementById('scanpathCanvas');
+    const spotlightCanvas = document.getElementById('spotlightCanvas');
+    const loadingMask = document.getElementById('loadingMask');
+    const loadingText = document.getElementById('loadingText');
+    const gazeList = document.getElementById('gazeList');
+    const summaryText = document.getElementById('summaryText');
+    
+    // 新增控制节点
+    const targetElementSelect = document.getElementById('targetElementSelect');
+    const startOptimizeBtn = document.getElementById('startOptimizeBtn');
+    const aiAdviseBox = document.getElementById('aiAdviseBox');
+    const aiAdviseContent = document.getElementById('aiAdviseContent');
+    const dimMask = document.getElementById('dimMask');
+
+    let globalAiData = null; // 全局缓存数据
+    let lastUploadedBase64 = null;
+    let lastUploadedMimeType = null;
+
+    uploadArea.addEventListener('click', () => fileInput.click());
+    uploadArea.addEventListener('dragover', (e) => e.preventDefault());
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    function handleFile(file) {
+        const currentKey = apiKeyInput.value.trim();
+        if (!currentKey) {
+            alert('请先在页面顶部填写您的 Gemini API Key！');
+            return;
+        }
+
+        loadingText.innerText = "云端正在进行像素级空间对齐，映射强对比视线热力图...";
+        loadingMask.style.display = 'flex';
+        aiAdviseBox.style.display = 'none'; // 重置建议箱
+        spotlightCanvas.style.opacity = 0;   // 关闭聚光灯
+
+        const reader = new FileReader();
+        reader.onload = (e) => originalImage.src = e.target.result;
+        reader.readAsDataURL(file);
+
+        const base64Reader = new FileReader();
+        base64Reader.onloadend = () => {
+            lastUploadedMimeType = file.type;
+            lastUploadedBase64 = base64Reader.result.split(',')[1];
+            callGeminiVision(lastUploadedBase64, lastUploadedMimeType, currentKey);
+        };
+        base64Reader.readAsDataURL(file);
+    }
+
+    async function callGeminiVision(base64Data, mimeType, activeKey) {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`;
+        
+        const prompt = `你是一个像素级精准的 UI/UX 眼动仪数据仿真系统。
+请在这张海报中找出强抓取目光的 4 个关键视觉核心节点。
+在判定坐标时，请建立一个包含图片的 1000x1000 的坐标网络（左上角为 [0,0]，右下角为 [1000,1000]）。
+
+⚠️ 极度重要定位校准指令：
+1. 请不要仅仅依靠直觉估算坐标。请观察图片中元素的物理真实分界。
+2. 特别是如果该视觉重心位于页面的【底部】（如转化按钮、底部Banner），其Y坐标必须非常接近底部（通常 Y 在 820 到 960 之间），绝不允许出现视觉元素在底部却给出一个偏上情况！
+3. 同理，【顶部】标题的 Y 坐标应该处于极高区域（通常 Y 在 80 到 200 之间）。
+4. 确保打点坐标 [x, y] 精确落在对应视觉组件的【物理正中心】。
+
+请必须严格按照以下 JSON 格式返回，不要包含 markdown 标记及 \`\`\`json 字符：
+{
+  "points": [
+    {"x": 500, "y": 380, "name": "视觉主体", "reason": "核心视觉主体，体量感大、材质通透，构成绝对的第一视觉落点。"},
+    {"x": 500, "y": 140, "name": "核心标题", "reason": "大字号主标题，信息层级高、对比强，引导视觉进行第二步停留。"},
+    {"x": 500, "y": 620, "name": "辅助信息", "reason": "画面中段文案，建立副主旨信息补充流。"},
+    {"x": 500, "y": 900, "name": "行动转化", "reason": "底部的核心按钮或行动聚焦区（CTA），精准吸引视线收尾。"}
+  ],
+  "review": "整体排版视线引导明确..."
+}`;
+
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: mimeType, data: base64Data } }] }]
+                })
+            });
+
+            if (!response.ok) throw new Error('API 访问未通过，请检查 Key 状态');
+            const result = await response.json();
+            let rawText = result.candidates[0].content.parts[0].text;
+            rawText = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+            
+            globalAiData = JSON.parse(rawText);
+
+            if (originalImage.complete) {
+                renderEngine(globalAiData);
+            } else {
+                originalImage.onload = () => renderEngine(globalAiData);
+            }
+        } catch (error) {
+            alert('计算故障: ' + error.message);
+            loadingMask.style.display = 'none';
+        }
+    }
+
+    function renderEngine(aiData) {
+        workspacePanel.style.display = 'grid';
+        uploadStage.style.padding = '12px 24px';
+        uploadArea.style.height = '54px';
+        uploadArea.querySelector('div:nth-child(1)').style.fontSize = '18px';
+        uploadArea.querySelector('div:nth-child(2)').innerText = '重新上传海报进行深度评审';
+
+        const displayW = originalImage.clientWidth;
+        const displayH = originalImage.clientHeight;
+        
+        heatmapCanvas.width = displayW;
+        heatmapCanvas.height = displayH;
+        scanpathCanvas.width = displayW;
+        scanpathCanvas.height = displayH;
+        spotlightCanvas.width = displayW;
+        spotlightCanvas.height = displayH;
+
+        // 填充下拉选项
+        targetElementSelect.innerHTML = '<option value="">-- 请选择您想要增强高亮的标码元素 --</option>';
+        aiData.points.forEach((p, idx) => {
+            const opt = document.createElement('option');
+            opt.value = idx;
+            opt.innerText = `落点 0${idx + 1} - ${p.name}`;
+            targetElementSelect.appendChild(opt);
+        });
+
+        const hCtx = heatmapCanvas.getContext('2d');
+        const sCtx = scanpathCanvas.getContext('2d');
+
+        const targetPoints = aiData.points.map(p => ({
+            x: (p.x / 1000) * displayW,
+            y: (p.y / 1000) * displayH,
+            name: p.name,
+            reason: p.reason
+        }));
+
+        // 1. 光谱高动态热力层
+        hCtx.clearRect(0, 0, displayW, displayH);
+        targetPoints.forEach((p, idx) => {
+            let maxRadius = [110, 95, 80, 70][idx] * (displayW / 500);
+            if (maxRadius < 45) maxRadius = 45;
+
+            let grad = hCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, maxRadius);
+            grad.addColorStop(0, 'rgba(235, 0, 0, 1.0)');
+            grad.addColorStop(0.25, 'rgba(255, 110, 0, 0.9)');
+            grad.addColorStop(0.5, 'rgba(255, 230, 0, 0.75)');
+            grad.addColorStop(0.75, 'rgba(0, 235, 60, 0.4)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+            hCtx.fillStyle = grad;
+            hCtx.beginPath();
+            hCtx.arc(p.x, p.y, maxRadius, 0, Math.PI * 2);
+            hCtx.fill();
+        });
+
+        // 2. 动线虚线层与数字徽章
+        sCtx.clearRect(0, 0, displayW, displayH);
+        sCtx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        sCtx.lineWidth = 2.5;
+        sCtx.setLineDash([6, 5]);
+        sCtx.shadowColor = 'rgba(0,0,0,0.4)';
+        sCtx.shadowBlur = 4;
+        sCtx.beginPath();
+        targetPoints.forEach((p, idx) => {
+            if (idx === 0) sCtx.moveTo(p.x, p.y);
+            else sCtx.lineTo(p.x, p.y);
+        });
+        sCtx.stroke();
+
+        sCtx.setLineDash([]);
+        sCtx.shadowBlur = 0;
+        targetPoints.forEach((p, idx) => {
+            sCtx.beginPath();
+            sCtx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+            sCtx.fillStyle = '#ffffff';
+            sCtx.fill();
+
+            sCtx.beginPath();
+            sCtx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+            sCtx.fillStyle = '#0071e3';
+            sCtx.fill();
+
+            sCtx.fillStyle = '#ffffff';
+            sCtx.font = 'bold 12px -apple-system';
+            sCtx.textAlign = 'center';
+            sCtx.textBaseline = 'middle';
+            sCtx.fillText(idx + 1, p.x, p.y);
+            
+            sCtx.fillStyle = '#ffffff';
+            sCtx.font = 'bold 11px -apple-system';
+            sCtx.shadowColor = 'rgba(0,0,0,0.8)';
+            sCtx.shadowBlur = 3;
+            sCtx.fillText(p.name, p.x, p.y - 22);
+            sCtx.shadowBlur = 0;
+        });
+
+        // 3. 填充评审数据
+        gazeList.innerHTML = '';
+        targetPoints.forEach((p, idx) => {
+            const item = document.createElement('div');
+            item.className = 'gaze-item';
+            item.innerHTML = `
+                <div class="gaze-tag">🎯 落点 0${idx + 1} 【${p.name}】</div>
+                <div class="gaze-text">${p.reason}</div>
+            `;
+            gazeList.appendChild(item);
+        });
+
+        summaryText.innerText = aiData.review;
+        loadingMask.style.display = 'none';
+    }
+
+    // ==========================================
+    // 💡 核心新增逻辑：纯文本专业方案生成 + 零成本聚光灯高亮动效
+    // ==========================================
+    startOptimizeBtn.addEventListener('click', async () => {
+        const selectedIdx = targetElementSelect.value;
+        const currentKey = apiKeyInput.value.trim();
+
+        if (selectedIdx === "") {
+            alert("请先选择一个想要突显的数字标码元素！");
+            return;
+        }
+        
+        const chosenNode = globalAiData.points[selectedIdx];
+        
+        // 1. 触发前端聚光灯“作弊”算法：把其他地方染黑，强制高亮选中的组件
+        drawSpotlightEffects(chosenNode);
+
+        // 2. 发起轻量级文本改版策略请求
+        loadingText.innerText = `正在协同 Gemini 制定【${chosenNode.name}】的突显改版方案...`;
+        loadingMask.style.display = 'flex';
+
+        const optApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${currentKey}`;
+        
+        const optimizePrompt = `你是一个顶级 UI/UX 视觉设计师和版式专家。
+当前用户正在评审一张海报。经过眼动模拟，落点 ${parseInt(selectedIdx) + 1}【${chosenNode.name}】目前的吸引力数据未达预期。
+用户现在的明确改版诉求是：【希望进一步通过设计手法，强烈突出、放大、并强化这个元素，使其视觉排位往上提升】。
+
+请结合你对这张海报的视觉印象，直接给出 3~4 条极其具体、落地性极强、甚至可以直接写进修改意见的专业改版建议。
+请从以下几个角度（但不要局限于此）切入：
+1. 空间与留白调整：怎么通过削弱周围元素或扩大留白来为其“透气”？
+2. 符号与色彩心理：建议改成什么具体的对比色（根据海报大调）、添加何种视觉锚点符号（如指示箭头、加粗外框）？
+3. 纹理与层级：是否需要改变材质、字重、或添加微动效？
+
+请直接用流畅的中文列表返回，保持排版极简、充满行业说服力，不要输出任何 JSON 代码块。`;
+
+        try {
+            const response = await fetch(optApiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: optimizePrompt }, { inlineData: { mimeType: lastUploadedMimeType, data: lastUploadedBase64 } }] }]
+                })
+            });
+
+            if (!response.ok) throw new Error('建议生成失败');
+            const result = await response.json();
+            const adviseText = result.candidates[0].content.parts[0].text;
+
+            // 渲染方案建议
+            aiAdviseContent.innerText = adviseText;
+            aiAdviseBox.style.display = 'block';
+        } catch (error) {
+            alert('获取策略失败: ' + error.message);
+        } finally {
+            loadingMask.style.display = 'none';
+        }
+    });
+
+    // 🎨 纯前端聚光灯 Canvas 精准渲染引擎
+    function drawSpotlightEffects(node) {
+        const displayW = originalImage.clientWidth;
+        const displayH = originalImage.clientHeight;
+        const spCtx = spotlightCanvas.getContext('2d');
+
+        // 1. 压暗背景
+        dimMask.style.backgroundColor = "rgba(0, 0, 0, 0.75)"; // 全局进一步黑暗
+        heatmapCanvas.style.opacity = "0.2";                  // 压低普通热力图干扰
+
+        // 2. 清洗聚光灯画布
+        spCtx.clearRect(0, 0, displayW, displayH);
+
+        const realX = (node.x / 1000) * displayW;
+        const realY = (node.y / 1000) * displayH;
+        const spotRadius = 80 * (displayW / 500);
+
+        // 3. 创建镂空的聚光灯放射反向矩阵
+        spCtx.save();
+        // 绘制霓虹金色发光呼吸边缘线，强力锁死视觉
+        let neonGrad = spCtx.createRadialGradient(realX, realY, spotRadius - 20, realX, realY, spotRadius + 10);
+        neonGrad.addColorStop(0, 'rgba(255, 215, 0, 0.9)');  // 极具高级感的黄金极光色
+        neonGrad.addColorStop(0.5, 'rgba(255, 100, 0, 0.4)');
+        neonGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+        spCtx.fillStyle = neonGrad;
+        spCtx.beginPath();
+        spCtx.arc(realX, realY, spotRadius + 15, 0, Math.PI * 2);
+        spCtx.fill();
+        spCtx.restore();
+
+        // 展现画布
+        spotlightCanvas.style.opacity = 1;
+    }
+
+    // 重置机制：点击上传区域时，自动恢复画布状态
+    uploadArea.addEventListener('click', () => {
+        dimMask.style.backgroundColor = "rgba(0, 0, 0, 0.45)";
+        heatmapCanvas.style.opacity = "1";
+        spotlightCanvas.style.opacity = 0;
+    });
+</script>
+</body>
+</html>
