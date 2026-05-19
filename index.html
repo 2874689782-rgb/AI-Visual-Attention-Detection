@@ -509,16 +509,17 @@
     });
 
     function handleFile(file) {
+        // 检查 API Key 是否为空
         const currentKey = apiKeyInput.value.trim();
         if (!currentKey) {
-            alert('请先在页面顶部填写您的 Gemini API Key！');
-            return;
+            alert('请先在页面顶部填写您的 Gemini API Key 才能开始使用哦！');
+            return; 
         }
 
         loadingText.innerText = "云端正在进行像素级空间对齐，映射强对比视线热力图...";
         loadingMask.style.display = 'flex';
-        aiAdviseBox.style.display = 'none'; // 重置建议箱
-        spotlightCanvas.style.opacity = 0;   // 关闭聚光灯
+        aiAdviseBox.style.display = 'none'; 
+        spotlightCanvas.style.opacity = 0;   
 
         const reader = new FileReader();
         reader.onload = (e) => originalImage.src = e.target.result;
